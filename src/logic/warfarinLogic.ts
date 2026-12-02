@@ -1,6 +1,6 @@
 export type InrRule = {
   label: string;
-  action: "increase" | "unchanged" | "hold_one" | "hold_until";
+  action: "increase" | "unchanged" | "decrease" | "hold_one" | "hold_until";
   percentChange: number;
   holdDays: number;
   note: string;
@@ -34,7 +34,7 @@ export function getInrRule(inr: number): InrRule {
   } else if (inr <= 3.9) {
     return {
       label: "INR 3.0–3.9 — Slightly above range",
-      action: "increase",
+      action: "decrease",
       percentChange: -10,
       holdDays: 0,
       note: "Decrease weekly dose by 10%.",
@@ -58,96 +58,168 @@ export function getInrRule(inr: number): InrRule {
   }
 }
 
-export type PillCombo = {
-  mg2: number;
-  mg3: number;
-  mg5: number;
-  total: number;
-};
+// ---------------------------------------------------------------------------
+// Pills
+// ---------------------------------------------------------------------------
 
-export function findBestPillCombo(targetMg: number): PillCombo {
-  let best: PillCombo | null = null;
-  let bestDiff = Infinity;
+/** Tablet strengths available, largest first. */
+export const PILL_STRENGTHS = [5, 3, 2, 1] as const;
+export type PillStrength = (typeof PILL_STRENGTHS)[number];
 
-  for (let mg5 = 0; mg5 <= Math.ceil(targetMg / 5); mg5++) {
-    for (let mg3 = 0; mg3 <= Math.ceil(targetMg / 3); mg3++) {
-      for (let mg2 = 0; mg2 <= Math.ceil(targetMg / 2); mg2++) {
-        const total = mg5 * 5 + mg3 * 3 + mg2 * 2;
-        const diff = Math.abs(total - targetMg);
-        const pillCount = mg5 + mg3 + mg2;
-        if (
-          diff < bestDiff ||
-          (diff === bestDiff && best && pillCount < best.mg5 + best.mg3 + best.mg2)
-        ) {
-          bestDiff = diff;
-          best = { mg2, mg3, mg5, total };
-        }
+/** How many tablets of each strength make up one day's dose. */
+export type PillCombo = Record<PillStrength, number>;
+
+export function pillTotal(c: PillCombo): number {
+  return PILL_STRENGTHS.reduce((sum, s) => sum + s * c[s], 0);
+}
+
+export function pillCount(c: PillCombo): number {
+  return PILL_STRENGTHS.reduce((sum, s) => sum + c[s], 0);
+}
+
+function distinctStrengths(c: PillCombo): number {
+  return PILL_STRENGTHS.filter((s) => c[s] > 0).length;
+}
+
+/**
+ * Exact combination of tablets for a whole-mg dose using the fewest tablets.
+ * Ties are broken by fewer different strengths (simpler to hand out),
+ * then by using larger tablets.
+ */
+export function fewestPills(doseMg: number): PillCombo {
+  let best: PillCombo = { 5: 0, 3: 0, 2: 0, 1: doseMg };
+  for (let n5 = 0; n5 * 5 <= doseMg; n5++) {
+    for (let n3 = 0; n5 * 5 + n3 * 3 <= doseMg; n3++) {
+      for (let n2 = 0; n5 * 5 + n3 * 3 + n2 * 2 <= doseMg; n2++) {
+        const n1 = doseMg - n5 * 5 - n3 * 3 - n2 * 2;
+        const c: PillCombo = { 5: n5, 3: n3, 2: n2, 1: n1 };
+        const better =
+          pillCount(c) < pillCount(best) ||
+          (pillCount(c) === pillCount(best) &&
+            distinctStrengths(c) < distinctStrengths(best));
+        if (better) best = c;
       }
     }
   }
-
-  return best!;
+  return best;
 }
 
+// ---------------------------------------------------------------------------
+// Weekly schedule
+// ---------------------------------------------------------------------------
+
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+export type Day = (typeof DAYS)[number];
+
+/** Evenly spread, easy-to-remember day patterns for 0–3 "exception" days. */
+const EXCEPTION_PATTERNS: Record<number, Day[]> = {
+  0: [],
+  1: ["Mon"],
+  2: ["Mon", "Thu"],
+  3: ["Mon", "Wed", "Fri"],
+};
+
+/**
+ * A week where every day is either `lowDose` or `lowDose + 1`.
+ * Read it as: "`usualDose` mg every day, except `exceptionDose` mg on `exceptionDays`".
+ */
 export type WeeklySchedule = {
-  weekdayDose: number;
-  weekendDose: number;
-  weekdayPills: PillCombo;
-  weekendPills: PillCombo;
+  lowDose: number;
+  highDose: number;
+  usualDose: number;
+  exceptionDose: number;
+  exceptionDays: Day[];
+  /** Dose for each day Mon..Sun. */
+  dailyDoses: Record<Day, number>;
   weeklyTotal: number;
 };
 
 export function buildWeeklySchedule(weeklyDoseMg: number): WeeklySchedule {
-  // 5 weekdays + 2 weekend days
-  // Try to keep doses as equal as possible, preferring whole numbers
-  const dailyRaw = weeklyDoseMg / 7;
+  const weekly = Math.round(weeklyDoseMg);
+  const lowDose = Math.floor(weekly / 7);
+  const highDose = lowDose + 1;
+  const highDayCount = weekly - lowDose * 7; // 0..6
 
-  // Snap daily dose to nearest 0.5mg step
-  const snap = (v: number) => Math.round(v * 2) / 2;
+  // Keep the exception list to at most 3 days: if 4+ days need the higher
+  // dose, make the higher dose the "usual" one and list the lower days instead.
+  const highIsUsual = highDayCount > 3;
+  const usualDose = highIsUsual ? highDose : lowDose;
+  const exceptionDose = highIsUsual ? lowDose : highDose;
+  const exceptionDays = EXCEPTION_PATTERNS[highIsUsual ? 7 - highDayCount : highDayCount];
 
-  let weekdayDose = snap(dailyRaw);
-  let weekendDose = snap(dailyRaw);
-
-  // Adjust so weekday*5 + weekend*2 ≈ weeklyDoseMg
-  // Try small offsets to get closer to target
-  let bestDiff = Infinity;
-  let bestWD = weekdayDose;
-  let bestWE = weekendDose;
-
-  for (let wdStep = -4; wdStep <= 4; wdStep++) {
-    for (let weStep = -4; weStep <= 4; weStep++) {
-      const wd = snap(dailyRaw) + wdStep * 0.5;
-      const we = snap(dailyRaw) + weStep * 0.5;
-      if (wd <= 0 || we <= 0) continue;
-      const total = wd * 5 + we * 2;
-      const diff = Math.abs(total - weeklyDoseMg);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestWD = wd;
-        bestWE = we;
-      }
-    }
-  }
-
-  weekdayDose = bestWD;
-  weekendDose = bestWE;
+  const dailyDoses = Object.fromEntries(
+    DAYS.map((d) => [d, exceptionDays.includes(d) ? exceptionDose : usualDose]),
+  ) as Record<Day, number>;
 
   return {
-    weekdayDose,
-    weekendDose,
-    weekdayPills: findBestPillCombo(weekdayDose),
-    weekendPills: findBestPillCombo(weekendDose),
-    weeklyTotal: weekdayDose * 5 + weekendDose * 2,
+    lowDose,
+    highDose,
+    usualDose,
+    exceptionDose,
+    exceptionDays,
+    dailyDoses,
+    weeklyTotal: DAYS.reduce((sum, d) => sum + dailyDoses[d], 0),
   };
 }
 
+// ---------------------------------------------------------------------------
+// Pill plans: two ways to hand out the same schedule
+// ---------------------------------------------------------------------------
+
+export type PillPlanKind = "add_one" | "fewest";
+
+export type PillPlan = {
+  kind: PillPlanKind;
+  title: string;
+  description: string;
+  lowPills: PillCombo;
+  highPills: PillCombo;
+};
+
+/**
+ * Up to two pill plans for a schedule:
+ * - "add_one": same tablets every day; on higher-dose days add one 1 mg tablet.
+ * - "fewest": fewest tablets for each dose, even if the tablets differ by day.
+ * If both plans give the same tablets (or every day is the same dose), only one is returned.
+ */
+export function buildPillPlans(schedule: WeeklySchedule): PillPlan[] {
+  const lowPills = fewestPills(schedule.lowDose);
+  const addOne: PillPlan = {
+    kind: "add_one",
+    title: "Same pills + 1 mg",
+    description: "Same tablets every day; add one 1 mg tablet on higher-dose days.",
+    lowPills,
+    highPills: { ...lowPills, 1: lowPills[1] + 1 },
+  };
+
+  const usesTwoDoses = schedule.exceptionDays.length > 0;
+  if (!usesTwoDoses) return [addOne];
+
+  const fewest: PillPlan = {
+    kind: "fewest",
+    title: "Fewest pills",
+    description: "Fewest tablets for each dose; tablets may differ between days.",
+    lowPills,
+    highPills: fewestPills(schedule.highDose),
+  };
+
+  const same = PILL_STRENGTHS.every((s) => addOne.highPills[s] === fewest.highPills[s]);
+  return same ? [addOne] : [addOne, fewest];
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
 export function calculateNewDose(
   currentWeeklyDoseMg: number,
-  inr: number
-): { rule: InrRule; newWeeklyDose: number; schedule: WeeklySchedule } {
+  inr: number,
+): { rule: InrRule; newWeeklyDose: number; schedule: WeeklySchedule; plans: PillPlan[] } {
   const rule = getInrRule(inr);
   const multiplier = 1 + rule.percentChange / 100;
-  const newWeeklyDose = Math.round(currentWeeklyDoseMg * multiplier * 2) / 2;
+  // Tablets come in whole mg, so the new weekly dose is rounded to whole mg.
+  // toFixed(6) first strips floating-point noise (e.g. 38.499999999 -> 38.5).
+  const newWeeklyDose = Math.round(Number((currentWeeklyDoseMg * multiplier).toFixed(6)));
   const schedule = buildWeeklySchedule(newWeeklyDose);
-  return { rule, newWeeklyDose, schedule };
+  return { rule, newWeeklyDose, schedule, plans: buildPillPlans(schedule) };
 }
