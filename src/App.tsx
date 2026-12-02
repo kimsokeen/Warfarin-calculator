@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { calculateNewDose, DAYS, PILL_STRENGTHS } from "./logic/warfarinLogic";
+import InstallHelp from "./InstallHelp";
 import type {
   InrRule,
   PillCombo,
@@ -359,11 +360,14 @@ export default function App() {
 
   return (
     <form onSubmit={handleCalculate} style={{ ...screenStyle, gap: "16px", justifyContent: "center" }}>
-      <div>
-        <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>Warfarin Dose Calculator</h1>
-        <p style={{ fontSize: "13px", color: "#888780", margin: "4px 0 0" }}>
-          Target INR 2.0 – 3.0 · Tablets 1, 2, 3, 5 mg
-        </p>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+        <div>
+          <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>Warfarin Dose Calculator</h1>
+          <p style={{ fontSize: "13px", color: "#888780", margin: "4px 0 0" }}>
+            Target INR 2.0 – 3.0 · Tablets 1, 2, 3, 5 mg
+          </p>
+        </div>
+        <InstallHelp />
       </div>
 
       <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "16px" }}>
