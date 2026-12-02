@@ -1,5 +1,10 @@
 export type InrRule = {
-  label: string;
+  /** INR band this rule covers, e.g. "INR 1.6–1.9" */
+  range: string;
+  /** Short status, e.g. "Slightly below range" */
+  title: string;
+  /** How far off target, used for the status colour */
+  severity: "in_range" | "off" | "high";
   action: "increase" | "unchanged" | "decrease" | "hold_one" | "hold_until";
   percentChange: number;
   holdDays: number;
@@ -9,51 +14,63 @@ export type InrRule = {
 export function getInrRule(inr: number): InrRule {
   if (inr <= 1.5) {
     return {
-      label: "INR ≤ 1.5 — Below therapeutic range",
+      range: "INR ≤ 1.5",
+      title: "Below therapeutic range",
+      severity: "off",
       action: "increase",
       percentChange: 15,
       holdDays: 0,
-      note: "Increase weekly dose by 15%.",
+      note: "Increase weekly dose by 15%",
     };
   } else if (inr <= 1.9) {
     return {
-      label: "INR 1.6–1.9 — Slightly below range",
+      range: "INR 1.6–1.9",
+      title: "Slightly below range",
+      severity: "off",
       action: "increase",
       percentChange: 10,
       holdDays: 0,
-      note: "Increase weekly dose by 10%.",
+      note: "Increase weekly dose by 10%",
     };
   } else if (inr <= 2.9) {
     return {
-      label: "INR 2.0–2.9 — Within therapeutic range ✓",
+      range: "INR 2.0–2.9",
+      title: "Within therapeutic range",
+      severity: "in_range",
       action: "unchanged",
       percentChange: 0,
       holdDays: 0,
-      note: "Dose is appropriate. No change needed.",
+      note: "Dose is appropriate, no change needed",
     };
   } else if (inr <= 3.9) {
     return {
-      label: "INR 3.0–3.9 — Slightly above range",
+      range: "INR 3.0–3.9",
+      title: "Slightly above range",
+      severity: "off",
       action: "decrease",
       percentChange: -10,
       holdDays: 0,
-      note: "Decrease weekly dose by 10%.",
+      note: "Decrease weekly dose by 10%",
     };
   } else if (inr <= 4.9) {
     return {
-      label: "INR 4.0–4.9 — Above therapeutic range",
+      range: "INR 4.0–4.9",
+      title: "Above therapeutic range",
+      severity: "high",
       action: "hold_one",
       percentChange: -10,
       holdDays: 1,
-      note: "Hold 1 dose, then restart at weekly dose decreased by 10%.",
+      note: "Hold 1 dose, then restart at weekly dose decreased by 10%",
     };
   } else {
     return {
-      label: "INR ≥ 5 — Dangerously high",
+      range: "INR ≥ 5",
+      title: "Dangerously high",
+      severity: "high",
       action: "hold_until",
       percentChange: -15,
       holdDays: 0,
-      note: "Hold all doses until INR returns to 2–3, then restart at weekly dose decreased by 15%.",
+      note: "Hold all doses until INR returns to 2–3, then restart at weekly dose decreased by 15%",
     };
   }
 }

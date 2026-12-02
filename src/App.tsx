@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Check, ChevronLeft } from "lucide-react";
 import { calculateNewDose, DAYS, PILL_STRENGTHS } from "./logic/warfarinLogic";
 import InstallHelp from "./InstallHelp";
 import type {
@@ -21,53 +22,33 @@ type Result = {
 type Inputs = { weeklyDose: number; inr: number };
 
 // ---------------------------------------------------------------------------
-// Pills
+// Tablets
 // ---------------------------------------------------------------------------
-
-const PILL_COLORS: Record<PillStrength, string> = {
-  5: "#FFB5C0",
-  3: "#9ECAE1",
-  2: "#FFEE8C",
-  1: "#E3C9A8",
-};
 
 /** Expand {5:1, 3:0, 2:2, 1:0} into [5, 2, 2] so each tablet can be drawn. */
 function pillList(pills: PillCombo): PillStrength[] {
   return PILL_STRENGTHS.flatMap((s) => Array<PillStrength>(pills[s]).fill(s));
 }
 
-/** One tablet drawn as a coloured circle with its strength inside. */
-function Pill({ mg }: { mg: PillStrength }) {
+/** One scored tablet: strength above the score line, "mg" below. `small` = dot-size, no text. */
+function Tablet({ mg, small = false }: { mg: PillStrength; small?: boolean }) {
+  const style = { "--pill": `var(--pill-${mg})` } as React.CSSProperties;
+  if (small) return <span className="tablet tablet--sm" style={style} title={`${mg} mg`} />;
   return (
-    <span
-      aria-label={`${mg} mg tablet`}
-      style={{
-        width: "34px",
-        height: "34px",
-        borderRadius: "50%",
-        background: PILL_COLORS[mg],
-        border: "1px solid rgba(0,0,0,0.18)",
-        display: "inline-flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        lineHeight: 1,
-        flexShrink: 0,
-      }}
-    >
-      <span style={{ fontSize: "14px", fontWeight: 700 }}>{mg}</span>
-      <span style={{ fontSize: "8px", fontWeight: 600, opacity: 0.7 }}>mg</span>
+    <span className="tablet" style={style} role="img" aria-label={`${mg} mg tablet`}>
+      <span className="tablet-mg" aria-hidden>{mg}</span>
+      <span className="tablet-unit" aria-hidden>mg</span>
     </span>
   );
 }
 
-function PillRow({ pills }: { pills: PillCombo }) {
+function Tablets({ pills, small = false }: { pills: PillCombo; small?: boolean }) {
   const list = pillList(pills);
-  if (list.length === 0) return <span style={{ fontSize: "12px", color: "#888780" }}>No tablets</span>;
+  if (list.length === 0) return <span className="meta">No tablets</span>;
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+    <div className="tablets">
       {list.map((mg, i) => (
-        <Pill key={i} mg={mg} />
+        <Tablet key={i} mg={mg} small={small} />
       ))}
     </div>
   );
@@ -77,11 +58,15 @@ function PillRow({ pills }: { pills: PillCombo }) {
 // Schedule helpers
 // ---------------------------------------------------------------------------
 
-/** "6 mg every day, except 7 mg on Mon, Thu" */
-function scheduleSentence(s: WeeklySchedule): string {
-  const base = `${s.usualDose} mg every day`;
-  if (s.exceptionDays.length === 0) return base;
-  return `${base}, except ${s.exceptionDose} mg on ${s.exceptionDays.join(", ")}`;
+/** "6 mg every day, except 7 mg on Mon, Thu". The day list never breaks across lines. */
+function ScheduleSentence({ s }: { s: WeeklySchedule }) {
+  if (s.exceptionDays.length === 0) return <>{s.usualDose} mg every day</>;
+  return (
+    <>
+      {s.usualDose} mg every day, except {s.exceptionDose} mg on{" "}
+      <span className="nowrap">{s.exceptionDays.join(", ")}</span>
+    </>
+  );
 }
 
 function pillsForDose(plan: PillPlan, schedule: WeeklySchedule, dose: number): PillCombo {
@@ -92,7 +77,7 @@ function pillsForDose(plan: PillPlan, schedule: WeeklySchedule, dose: number): P
 // Result screen pieces
 // ---------------------------------------------------------------------------
 
-/** A selectable card showing which tablets to take on each kind of day. No title on purpose. */
+/** A selectable card showing which tablets to give on each kind of day. No title on purpose. */
 function PlanCard({
   plan,
   schedule,
@@ -110,104 +95,49 @@ function PlanCard({
 }) {
   const hasException = schedule.exceptionDays.length > 0;
   const rows = [
-    { dose: schedule.usualDose, when: hasException ? "Other days" : "Every day" },
-    ...(hasException
-      ? [{ dose: schedule.exceptionDose, when: schedule.exceptionDays.join(", ") }]
-      : []),
+    { dose: schedule.usualDose, when: hasException ? "other days" : "every day" },
+    ...(hasException ? [{ dose: schedule.exceptionDose, when: schedule.exceptionDays.join(", ") }] : []),
   ];
 
   return (
     <button
       type="button"
+      className="plan"
       role={selectable ? "radio" : undefined}
       aria-checked={selectable ? selected : undefined}
       aria-label={`Option ${index + 1}`}
       onClick={onSelect}
       disabled={!selectable}
-      style={{
-        position: "relative",
-        textAlign: "left",
-        width: "100%",
-        background: selected ? "#E6F1FB" : "#fff",
-        border: `2px solid ${selected ? "#185FA5" : "#D3D1C7"}`,
-        borderRadius: "12px",
-        padding: "10px",
-        cursor: selectable ? "pointer" : "default",
-        color: "#2C2C2A",
-        display: "flex",
-        flexDirection: "column",
-        gap: "10px",
-      }}
     >
       {selectable && (
-        <span
-          aria-hidden
-          style={{
-            position: "absolute",
-            top: "8px",
-            right: "8px",
-            width: "18px",
-            height: "18px",
-            borderRadius: "50%",
-            border: `2px solid ${selected ? "#185FA5" : "#B4B2A9"}`,
-            background: selected ? "#185FA5" : "#fff",
-            color: "#fff",
-            fontSize: "11px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {selected ? "✓" : ""}
+        <span className="plan-check" aria-hidden>
+          {selected && <Check size={12} strokeWidth={3} />}
         </span>
       )}
       {rows.map((row) => (
         <div key={row.when}>
-          <div style={{ fontSize: "13px", marginBottom: "4px", paddingRight: "22px" }}>
-            <strong style={{ fontSize: "15px" }}>{row.dose} mg</strong>{" "}
-            <span style={{ color: "#5F5E5A" }}>{row.when}</span>
+          <div className="plan-row-head num">
+            <strong>{row.dose} mg</strong>
+            {row.when}
           </div>
-          <PillRow pills={pillsForDose(plan, schedule, row.dose)} />
+          <Tablets pills={pillsForDose(plan, schedule, row.dose)} />
         </div>
       ))}
     </button>
   );
 }
 
-/** Mon..Sun: dose number and small coloured dots for the chosen plan. */
-function WeekStrip({ plan, schedule }: { plan: PillPlan; schedule: WeeklySchedule }) {
+/** Mon..Sun as a pill organiser: one compartment per day with that day's tablets. */
+function Organiser({ plan, schedule }: { plan: PillPlan; schedule: WeeklySchedule }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px" }}>
+    <div className="organiser">
       {DAYS.map((day) => {
         const dose = schedule.dailyDoses[day];
-        const isException = schedule.exceptionDays.includes(day);
         return (
-          <div
-            key={day}
-            style={{
-              background: isException ? "#FFF1D6" : "#F1EFE8",
-              borderRadius: "8px",
-              padding: "6px 2px",
-              textAlign: "center",
-            }}
-          >
-            <div style={{ fontSize: "10px", color: "#888780", fontWeight: 600 }}>{day}</div>
-            <div style={{ fontSize: "15px", fontWeight: 700 }}>{dose}</div>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "2px", marginTop: "3px" }}>
-              {pillList(pillsForDose(plan, schedule, dose)).map((mg, i) => (
-                <span
-                  key={i}
-                  title={`${mg} mg`}
-                  style={{
-                    width: "8px",
-                    height: "8px",
-                    borderRadius: "50%",
-                    background: PILL_COLORS[mg],
-                    border: "1px solid rgba(0,0,0,0.25)",
-                  }}
-                />
-              ))}
-            </div>
+          <div key={day} className="compartment" data-alt={schedule.exceptionDays.includes(day)}>
+            <span className="compartment-day">{day}</span>
+            <span className="compartment-dose num">{dose}</span>
+            <Tablets pills={pillsForDose(plan, schedule, dose)} small />
           </div>
         );
       })}
@@ -229,58 +159,49 @@ function ResultScreen({
   const selectedPlan = plans.find((p) => p.kind === selectedKind) ?? plans[0];
   const canChoose = plans.length > 1;
 
-  const isHold = rule.action === "hold_one" || rule.action === "hold_until";
-  const isGood = rule.action === "unchanged";
-  const tone = isHold
-    ? { fg: "#993C1D", bg: "#FAECE7" }
-    : isGood
-    ? { fg: "#0F6E56", bg: "#E1F5EE" }
-    : { fg: "#185FA5", bg: "#E6F1FB" };
-
   const doseLabel =
     rule.action === "hold_one"
-      ? "Restart dose (after holding 1 dose)"
+      ? "Restart dose, after holding 1 dose"
       : rule.action === "hold_until"
-      ? "Restart dose (once INR is 2–3)"
+      ? "Restart dose, once INR is 2–3"
       : "New weekly dose";
 
   return (
-    <div style={{ ...screenStyle, gap: "10px" }}>
-      {/* Top bar: back + what was entered */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <button type="button" onClick={onBack} style={backBtn}>
-          ‹ Edit
+    <main className="screen enter">
+      <div className="topbar">
+        <button type="button" onClick={onBack} className="btn-link">
+          <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
+          Edit
         </button>
-        <span style={{ fontSize: "12px", color: "#888780" }}>
-          {inputs.weeklyDose} mg/wk · INR {inputs.inr}
+        <span className="meta num">
+          {inputs.weeklyDose} mg/week · INR {inputs.inr}
         </span>
       </div>
 
-      {/* INR status */}
-      <div style={{ background: tone.bg, borderRadius: "10px", padding: "10px 12px" }}>
-        <div style={{ color: tone.fg, fontWeight: 600, fontSize: "14px" }}>{rule.label}</div>
-        <div style={{ color: tone.fg, fontSize: "12px", marginTop: "2px", opacity: 0.9 }}>{rule.note}</div>
-      </div>
-
-      {/* New dose + schedule sentence */}
-      <div style={{ ...cardStyle, padding: "12px 14px" }}>
-        <div style={labelStyle}>{doseLabel}</div>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
-          <span style={{ fontSize: "26px", fontWeight: 700 }}>{newWeeklyDose} mg</span>
-          <span style={{ fontSize: "12px", color: "#888780" }}>
-            /week · {(newWeeklyDose / 7).toFixed(1)} mg/day avg
-          </span>
+      <section className="card status" data-tone={rule.severity} aria-live="polite">
+        <div className="status-head">
+          <span className="status-dot" aria-hidden />
+          {rule.title}
+          <span className="meta num">{rule.range}</span>
         </div>
-        <div style={{ fontSize: "15px", fontWeight: 600, marginTop: "4px" }}>{scheduleSentence(schedule)}</div>
-      </div>
+        <p className="status-note">{rule.note}</p>
+      </section>
 
-      {/* Pill distribution */}
-      <div>
-        <div style={labelStyle}>{canChoose ? "Tap to choose pill distribution" : "Pills"}</div>
-        <div
-          role={canChoose ? "radiogroup" : undefined}
-          style={{ display: "grid", gridTemplateColumns: canChoose ? "1fr 1fr" : "1fr", gap: "8px" }}
-        >
+      <section className="card dose">
+        <span className="label">{doseLabel}</span>
+        <div className="dose-figure num">
+          <strong>{newWeeklyDose} mg</strong>
+          <span className="unit">per week</span>
+          <span className="meta">{(newWeeklyDose / 7).toFixed(1)} mg/day average</span>
+        </div>
+        <p className="dose-sentence num">
+          <ScheduleSentence s={schedule} />
+        </p>
+      </section>
+
+      <section>
+        <span className="label">{canChoose ? "Choose how to give the tablets" : "Tablets"}</span>
+        <div className="plans" data-count={plans.length} role={canChoose ? "radiogroup" : undefined}>
           {plans.map((plan, i) => (
             <PlanCard
               key={plan.kind}
@@ -293,16 +214,18 @@ function ResultScreen({
             />
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Week at a glance */}
-      <div>
-        <div style={labelStyle}>Week · total {schedule.weeklyTotal} mg</div>
-        <WeekStrip plan={selectedPlan} schedule={schedule} />
-      </div>
+      <section>
+        <div className="label-row">
+          <span className="label">Week</span>
+          <span className="meta num">{schedule.weeklyTotal} mg total</span>
+        </div>
+        <Organiser plan={selectedPlan} schedule={schedule} />
+      </section>
 
-      <p style={disclaimerStyle}>For clinical guidance only. Always verify with attending physician.</p>
-    </div>
+      <p className="disclaimer">Guidance only · confirm with the attending physician</p>
+    </main>
   );
 }
 
@@ -333,11 +256,11 @@ export default function App() {
     const inrVal = parseFloat(inr);
 
     if (isNaN(weekly) || weekly <= 0) {
-      setError("Please enter a valid current weekly dose.");
+      setError("Enter the current weekly dose in mg");
       return;
     }
     if (isNaN(inrVal) || inrVal <= 0) {
-      setError("Please enter a valid INR value.");
+      setError("Enter the latest INR value");
       return;
     }
 
@@ -359,138 +282,68 @@ export default function App() {
   }
 
   return (
-    <form onSubmit={handleCalculate} style={{ ...screenStyle, gap: "16px", justifyContent: "center" }}>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+    <main className="screen">
+      <header className="header">
         <div>
-          <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>Warfarin Dose Calculator</h1>
-          <p style={{ fontSize: "13px", color: "#888780", margin: "4px 0 0" }}>
-            Target INR 2.0 – 3.0 · Tablets 1, 2, 3, 5 mg
-          </p>
+          <h1 className="title">Warfarin Dose Calculator</h1>
+          <p className="subtitle">Target INR 2.0–3.0</p>
         </div>
         <InstallHelp />
-      </div>
+      </header>
 
-      <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "16px" }}>
+      <form onSubmit={handleCalculate} className="card form-stack" noValidate>
         <div>
-          <label htmlFor="weekly-dose" style={labelStyle}>Current weekly dose (mg/week)</label>
-          <input
-            id="weekly-dose"
-            type="number"
-            inputMode="decimal"
-            value={weeklyDose}
-            onChange={(e) => setWeeklyDose(e.target.value)}
-            placeholder="e.g. 35"
-            style={inputStyle}
-          />
+          <label htmlFor="weekly-dose" className="label">Current weekly dose</label>
+          <div className="field">
+            <input
+              id="weekly-dose"
+              type="number"
+              inputMode="decimal"
+              value={weeklyDose}
+              onChange={(e) => setWeeklyDose(e.target.value)}
+              placeholder="35"
+            />
+            <span className="unit">mg/week</span>
+          </div>
         </div>
 
         <div>
-          <label htmlFor="inr" style={labelStyle}>Current INR value</label>
-          <input
-            id="inr"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={inr}
-            onChange={(e) => setInr(e.target.value)}
-            placeholder="e.g. 1.8"
-            style={inputStyle}
-          />
+          <label htmlFor="inr" className="label">Latest INR</label>
+          <div className="field">
+            <input
+              id="inr"
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              value={inr}
+              onChange={(e) => setInr(e.target.value)}
+              placeholder="1.8"
+            />
+          </div>
         </div>
 
-        {error && <div style={{ color: "#993C1D", fontSize: "13px" }}>{error}</div>}
+        {error && <p className="error" role="alert">{error}</p>}
 
-        <div style={{ display: "flex", gap: "10px" }}>
-          <button type="submit" style={primaryBtn}>Calculate</button>
+        <div className="actions">
+          <button type="submit" className="btn btn-primary">Calculate</button>
           {(weeklyDose || inr) && (
-            <button type="button" onClick={handleClear} style={secondaryBtn}>Clear</button>
+            <button type="button" onClick={handleClear} className="btn btn-secondary">Clear</button>
           )}
         </div>
-      </div>
+      </form>
 
-      <p style={disclaimerStyle}>For clinical guidance only. Always verify with attending physician.</p>
-    </form>
+      <section className="card">
+        <span className="label">Tablets used</span>
+        <div className="legend">
+          {[...PILL_STRENGTHS].reverse().map((mg) => (
+            <div key={mg} className="legend-item">
+              <Tablet mg={mg} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <p className="disclaimer">Guidance only · confirm with the attending physician</p>
+    </main>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const screenStyle: React.CSSProperties = {
-  minHeight: "100dvh",
-  maxWidth: "480px",
-  margin: "0 auto",
-  padding: "12px 16px",
-  display: "flex",
-  flexDirection: "column",
-};
-
-const cardStyle: React.CSSProperties = {
-  background: "#fff",
-  borderRadius: "14px",
-  padding: "20px",
-  boxShadow: "0 1px 4px rgba(0,0,0,0.08)",
-};
-
-const labelStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "11px",
-  fontWeight: 600,
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  color: "#888780",
-  marginBottom: "4px",
-};
-
-const disclaimerStyle: React.CSSProperties = {
-  fontSize: "11px",
-  color: "#B4B2A9",
-  textAlign: "center",
-  margin: "auto 0 0",
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "12px",
-  borderRadius: "8px",
-  border: "1.5px solid #D3D1C7",
-  fontSize: "18px",
-  outline: "none",
-  marginTop: "4px",
-  background: "#fff",
-  color: "#2C2C2A",
-};
-
-const primaryBtn: React.CSSProperties = {
-  flex: 1,
-  padding: "14px",
-  background: "#185FA5",
-  color: "#fff",
-  border: "none",
-  borderRadius: "8px",
-  fontSize: "16px",
-  fontWeight: 600,
-  cursor: "pointer",
-};
-
-const secondaryBtn: React.CSSProperties = {
-  padding: "14px 20px",
-  background: "#D3D1C7",
-  color: "#444441",
-  border: "none",
-  borderRadius: "8px",
-  fontSize: "16px",
-  fontWeight: 600,
-  cursor: "pointer",
-};
-
-const backBtn: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  color: "#185FA5",
-  fontSize: "15px",
-  fontWeight: 600,
-  padding: "6px 0",
-  cursor: "pointer",
-};

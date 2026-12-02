@@ -1,30 +1,748 @@
+/* ==========================================================================
+   Tokens
+   Direction: exact, unhurried, reassuring. Quiet graphite chrome; the colour
+   lives in the tablets and the pill organiser.
+   ========================================================================== */
+:root {
+  /* Neutral ramp (graphite, light) */
+  --bg: #fafafa;
+  --card: #ffffff;
+  --raised: #f4f4f5;
+  --hairline: rgba(23, 23, 23, 0.08);
+  --hairline-strong: rgba(23, 23, 23, 0.16);
+  --text: #171717;
+  --text-2: #525252;
+  --text-3: #737373;
+
+  /* Brand accent: primary action and selection only */
+  --accent: #185fa5;
+  --accent-hover: #134e88;
+  --accent-soft: #eef4fb;
+
+  /* Status (INR banner only) */
+  --ok: #15803d;
+  --ok-dot: #16a34a;
+  --warn: #b45309;
+  --warn-dot: #d97706;
+  --danger: #b91c1c;
+  --danger-dot: #dc2626;
+  --danger-soft: #fef2f2;
+
+  /* Tablet colours, one per strength */
+  --pill-5: #ffb5c0;
+  --pill-3: #9ecae1;
+  --pill-2: #ffee8c;
+  --pill-1: #e3c9a8;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: "IBM Plex Sans", system-ui, "Segoe UI", Roboto, sans-serif;
+
+  color-scheme: light;
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
-:root {
-  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
-  color: #2c2c2a;
-  background: #f1efe8;
-  /* The app uses a fixed light palette, so keep form controls light too. */
-  color-scheme: light;
-  -webkit-font-smoothing: antialiased;
-  -webkit-text-size-adjust: 100%;
-}
-
 body {
   margin: 0;
-  background: #f1efe8;
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.45;
 }
 
 button,
 input {
   font: inherit;
+  color: inherit;
 }
 
-/* Hide number-input spinners: they are tiny on desktop and useless on phones. */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Layout
+   ========================================================================== */
+.screen {
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.enter {
+  animation: enter 360ms var(--ease) both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  margin: 0 0 8px;
+}
+
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.label-row .label {
+  margin: 0;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.disclaimer {
+  margin: auto 0 0;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* ==========================================================================
+   Header (input screen)
+   ========================================================================== */
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* ==========================================================================
+   Controls
+   ========================================================================== */
+.field {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 0 16px;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+
+.field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.field input::placeholder {
+  color: #a3a3a3;
+}
+
+.field .unit {
+  font-size: 14px;
+  color: var(--text-3);
+  padding-left: 8px;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn {
+  height: 48px;
+  border-radius: 10px;
+  border: none;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), transform 120ms var(--ease);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  flex: 1;
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+}
+
+.btn-secondary:hover {
+  background: #ececee;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  margin-left: -6px;
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+
+.btn-link:hover {
+  background: var(--accent-soft);
+}
+
+.icon-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* ==========================================================================
+   Result: top bar, status, dose
+   ========================================================================== */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.status,
+.dose {
+  padding: 12px 16px;
+}
+
+.status[data-tone="high"] {
+  background: var(--danger-soft);
+  border-color: rgba(185, 28, 28, 0.16);
+}
+
+.status-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status[data-tone="in_range"] .status-dot { background: var(--ok-dot); }
+.status[data-tone="off"] .status-dot { background: var(--warn-dot); }
+.status[data-tone="high"] .status-dot { background: var(--danger-dot); }
+.status[data-tone="in_range"] .status-head { color: var(--ok); }
+.status[data-tone="off"] .status-head { color: var(--warn); }
+.status[data-tone="high"] .status-head { color: var(--danger); }
+
+.status-head .meta {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.status-note {
+  margin: 4px 0 0 16px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.dose-figure {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
+.dose-figure strong {
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.dose-figure .unit {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.dose-sentence {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Tablets (moment #1): scored tablets, strength above the score, "mg" below
+   ========================================================================== */
+.tablet {
+  --size: 32px;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  place-items: center;
+  color: rgba(0, 0, 0, 0.78);
+  background:
+    radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--pill) 55%, white) 0%, var(--pill) 58%,
+      color-mix(in srgb, var(--pill) 82%, black) 100%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    0 2px 6px rgba(0, 0, 0, 0.06),
+    inset 0 1px 1px rgba(255, 255, 255, 0.7),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* the score line: the signature detail */
+.tablet::after {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--pill) 55%, black);
+  opacity: 0.35;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.tablet-mg {
+  align-self: end;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  padding-bottom: 2px;
+}
+
+.tablet-unit {
+  align-self: start;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+  padding-top: 3px;
+  opacity: 0.7;
+}
+
+.tablet--sm {
+  --size: 12px;
+  display: block;
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.25), inset 0 0.5px 0.5px rgba(255, 255, 255, 0.7);
+}
+
+.tablet--sm::after {
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  box-shadow: none;
+}
+
+.tablets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   Pill plans (two tappable cards)
+   ========================================================================== */
+.plans {
+  display: grid;
+  gap: 8px;
+}
+
+.plans[data-count="2"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+.plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease), transform 120ms var(--ease);
+}
+
+.plan:not(:disabled):hover {
+  border-color: rgba(23, 23, 23, 0.28);
+}
+
+.plan:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.plan:disabled {
+  cursor: default;
+}
+
+.plan[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.plan[aria-checked="true"] .plan-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.plan-row-head {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+
+/* only the first row shares its line with the check circle */
+.plan > div:first-of-type .plan-row-head {
+  padding-right: 24px;
+}
+
+.plan-row-head strong {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  margin-right: 4px;
+}
+
+/* ==========================================================================
+   Pill organiser (moment #2): seven compartments, Mon..Sun
+   ========================================================================== */
+.organiser {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #e9e9eb;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.compartment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px 8px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.compartment-day {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.compartment-dose {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.compartment .tablets {
+  justify-content: center;
+  gap: 2px;
+  min-height: 12px;
+}
+
+.compartment[data-alt="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.compartment[data-alt="true"] .compartment-day {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   Tablet legend (input screen)
+   ========================================================================== */
+.legend {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.legend-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ==========================================================================
+   Install help sheet
+   ========================================================================== */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  animation: fade 200ms var(--ease) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-radius: 20px 20px 0 0;
+  background: var(--card);
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  animation: sheet-up 360ms var(--ease) both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.sheet-platform {
+  margin: 24px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 12px 0 8px;
+  font-size: 15px;
+}
+
+.step b {
+  font-weight: 500;
+}
+
+.step-badge {
+  flex-shrink: 0;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: #ff9500; /* matches the markers drawn on the screenshots */
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+.shot {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto 8px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+}
+
+.sheet .btn-primary {
+  width: 100%;
+  margin-top: 24px;
+}
+
+/* Short phones (e.g. 360×640): tighten so the result still fits one screen */
+@media (max-height: 700px) {
+  .screen {
+    gap: 8px;
+  }
+  .tablet:not(.tablet--sm) {
+    --size: 28px;
+  }
+  .tablet-mg {
+    font-size: 12px;
+  }
+  .tablet-unit {
+    font-size: 7px;
+    padding-top: 2px;
+  }
+  .dose-figure strong {
+    font-size: 28px;
+  }
+  .plan {
+    padding: 8px 12px;
+  }
+  .label {
+    margin-bottom: 4px;
+  }
+  .compartment {
+    padding: 4px 2px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .backdrop,
+  .sheet {
+    animation: none;
+  }
+}
+
+/* Hide number-input spinners: tiny on desktop, useless on phones */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
