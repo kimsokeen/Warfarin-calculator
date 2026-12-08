@@ -608,6 +608,48 @@ button {
   color: var(--text-2);
 }
 
+/* Tick-able tablets: unticked ones fade out, ticked ones get an accent check. */
+.tablet-toggle {
+  position: relative;
+  padding: 12px 0 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease), transform 0.15s var(--ease);
+}
+
+.tablet-toggle:active {
+  transform: scale(0.96);
+}
+
+.tablet-toggle[aria-pressed="false"] .tablet {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+
+.tablet-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tablet-toggle-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.tablet-toggle[aria-pressed="true"] .tablet-toggle-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 /* ==========================================================================
    Install help sheet
    ========================================================================== */

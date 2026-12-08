@@ -99,25 +99,41 @@ function distinctStrengths(c: PillCombo): number {
 }
 
 /**
- * Exact combination of tablets for a whole-mg dose using the fewest tablets.
+ * Exact combination of tablets for a whole-mg dose using the fewest tablets,
+ * using only the `available` strengths. Returns null if the dose can't be made
+ * exactly (e.g. 1 mg with only 2, 3 and 5 mg tablets).
  * Ties are broken by fewer different strengths (simpler to hand out),
- * then by using larger tablets.
+ * then by whichever combination is found first.
  */
-export function fewestPills(doseMg: number): PillCombo {
-  let best: PillCombo = { 5: 0, 3: 0, 2: 0, 1: doseMg };
-  for (let n5 = 0; n5 * 5 <= doseMg; n5++) {
-    for (let n3 = 0; n5 * 5 + n3 * 3 <= doseMg; n3++) {
-      for (let n2 = 0; n5 * 5 + n3 * 3 + n2 * 2 <= doseMg; n2++) {
-        const n1 = doseMg - n5 * 5 - n3 * 3 - n2 * 2;
-        const c: PillCombo = { 5: n5, 3: n3, 2: n2, 1: n1 };
-        const better =
-          pillCount(c) < pillCount(best) ||
-          (pillCount(c) === pillCount(best) &&
-            distinctStrengths(c) < distinctStrengths(best));
-        if (better) best = c;
-      }
+export function fewestPills(
+  doseMg: number,
+  available: readonly PillStrength[] = PILL_STRENGTHS,
+): PillCombo | null {
+  const strengths = PILL_STRENGTHS.filter((s) => available.includes(s)); // largest first
+  let best: PillCombo | null = null;
+  const counts: PillCombo = { 5: 0, 3: 0, 2: 0, 1: 0 };
+
+  // Try every count of each strength in turn; the last strength takes what's left.
+  function search(i: number, remaining: number) {
+    const s = strengths[i];
+    if (i === strengths.length - 1) {
+      if (remaining % s !== 0) return;
+      const c: PillCombo = { ...counts, [s]: remaining / s };
+      const better =
+        best === null ||
+        pillCount(c) < pillCount(best) ||
+        (pillCount(c) === pillCount(best) && distinctStrengths(c) < distinctStrengths(best));
+      if (better) best = c;
+      return;
     }
+    for (let n = 0; n * s <= remaining; n++) {
+      counts[s] = n;
+      search(i + 1, remaining - n * s);
+    }
+    counts[s] = 0;
   }
+
+  if (strengths.length > 0) search(0, doseMg);
   return best;
 }
 
@@ -193,14 +209,41 @@ export type PillPlan = {
   highPills: PillCombo;
 };
 
+/** Daily doses in the schedule that can't be made exactly from the `available` tablets. */
+export function unmakeableDoses(
+  schedule: WeeklySchedule,
+  available: readonly PillStrength[] = PILL_STRENGTHS,
+): number[] {
+  const used = [...new Set(DAYS.map((d) => schedule.dailyDoses[d]))].sort((a, b) => a - b);
+  return used.filter((dose) => fewestPills(dose, available) === null);
+}
+
 /**
- * Up to two pill plans for a schedule:
+ * Up to two pill plans for a schedule, using only the `available` tablets:
  * - "add_one": same tablets every day; on higher-dose days add one 1 mg tablet.
+ *   Only offered when 1 mg tablets are available.
  * - "fewest": fewest tablets for each dose, even if the tablets differ by day.
  * If both plans give the same tablets (or every day is the same dose), only one is returned.
+ * Returns [] if a dose in the schedule can't be made (see `unmakeableDoses`).
  */
-export function buildPillPlans(schedule: WeeklySchedule): PillPlan[] {
-  const lowPills = fewestPills(schedule.lowDose);
+export function buildPillPlans(
+  schedule: WeeklySchedule,
+  available: readonly PillStrength[] = PILL_STRENGTHS,
+): PillPlan[] {
+  const usesTwoDoses = schedule.exceptionDays.length > 0;
+  const lowPills = fewestPills(schedule.lowDose, available);
+  const highPills = usesTwoDoses ? fewestPills(schedule.highDose, available) : lowPills;
+  if (!lowPills || !highPills) return [];
+
+  const fewest: PillPlan = {
+    kind: "fewest",
+    title: "Fewest pills",
+    description: "Fewest tablets for each dose; tablets may differ between days.",
+    lowPills,
+    highPills,
+  };
+  if (!available.includes(1)) return [fewest];
+
   const addOne: PillPlan = {
     kind: "add_one",
     title: "Same pills + 1 mg",
@@ -208,17 +251,7 @@ export function buildPillPlans(schedule: WeeklySchedule): PillPlan[] {
     lowPills,
     highPills: { ...lowPills, 1: lowPills[1] + 1 },
   };
-
-  const usesTwoDoses = schedule.exceptionDays.length > 0;
   if (!usesTwoDoses) return [addOne];
-
-  const fewest: PillPlan = {
-    kind: "fewest",
-    title: "Fewest pills",
-    description: "Fewest tablets for each dose; tablets may differ between days.",
-    lowPills,
-    highPills: fewestPills(schedule.highDose),
-  };
 
   const same = PILL_STRENGTHS.every((s) => addOne.highPills[s] === fewest.highPills[s]);
   return same ? [addOne] : [addOne, fewest];
@@ -231,12 +264,26 @@ export function buildPillPlans(schedule: WeeklySchedule): PillPlan[] {
 export function calculateNewDose(
   currentWeeklyDoseMg: number,
   inr: number,
-): { rule: InrRule; newWeeklyDose: number; schedule: WeeklySchedule; plans: PillPlan[] } {
+  available: readonly PillStrength[] = PILL_STRENGTHS,
+): {
+  rule: InrRule;
+  newWeeklyDose: number;
+  schedule: WeeklySchedule;
+  plans: PillPlan[];
+  /** Daily doses the available tablets can't make; when non-empty, `plans` is []. */
+  unmakeable: number[];
+} {
   const rule = getInrRule(inr);
   const multiplier = 1 + rule.percentChange / 100;
   // Tablets come in whole mg, so the new weekly dose is rounded to whole mg.
   // toFixed(6) first strips floating-point noise (e.g. 38.499999999 -> 38.5).
   const newWeeklyDose = Math.round(Number((currentWeeklyDoseMg * multiplier).toFixed(6)));
   const schedule = buildWeeklySchedule(newWeeklyDose);
-  return { rule, newWeeklyDose, schedule, plans: buildPillPlans(schedule) };
+  return {
+    rule,
+    newWeeklyDose,
+    schedule,
+    plans: buildPillPlans(schedule, available),
+    unmakeable: unmakeableDoses(schedule, available),
+  };
 }
