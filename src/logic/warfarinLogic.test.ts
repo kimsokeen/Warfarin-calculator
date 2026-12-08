@@ -8,6 +8,7 @@ import {
   getInrRule,
   pillCount,
   pillTotal,
+  unmakeableDoses,
 } from "./warfarinLogic";
 
 describe("getInrRule", () => {
@@ -29,18 +30,29 @@ describe("getInrRule", () => {
 
 describe("fewestPills", () => {
   it("makes every dose 0-20 mg exactly", () => {
-    for (let mg = 0; mg <= 20; mg++) expect(pillTotal(fewestPills(mg))).toBe(mg);
+    for (let mg = 0; mg <= 20; mg++) expect(pillTotal(fewestPills(mg)!)).toBe(mg);
   });
 
   it("uses the fewest tablets", () => {
-    expect(pillCount(fewestPills(5))).toBe(1);
-    expect(pillCount(fewestPills(4))).toBe(2);
-    expect(pillCount(fewestPills(9))).toBe(3); // 5+2+2 or 5+3+1
+    expect(pillCount(fewestPills(5)!)).toBe(1);
+    expect(pillCount(fewestPills(4)!)).toBe(2);
+    expect(pillCount(fewestPills(9)!)).toBe(3); // 5+2+2 or 5+3+1
   });
 
   it("prefers one strength when tablet counts tie", () => {
     expect(fewestPills(6)).toEqual({ 5: 0, 3: 2, 2: 0, 1: 0 }); // 3+3 over 5+1
     expect(fewestPills(4)).toEqual({ 5: 0, 3: 0, 2: 2, 1: 0 }); // 2+2 over 3+1
+  });
+
+  it("uses only the available strengths", () => {
+    expect(fewestPills(4, [5, 3, 1])).toEqual({ 5: 0, 3: 1, 2: 0, 1: 1 });
+    expect(fewestPills(1, [5, 3, 2])).toBeNull();
+    expect(fewestPills(4, [5, 3])).toBeNull();
+    expect(fewestPills(0, [5, 3])).toEqual({ 5: 0, 3: 0, 2: 0, 1: 0 });
+  });
+
+  it("with 2, 3, 5 mg makes every dose from 2 mg up", () => {
+    for (let mg = 2; mg <= 20; mg++) expect(pillTotal(fewestPills(mg, [5, 3, 2])!)).toBe(mg);
   });
 });
 
@@ -99,6 +111,41 @@ describe("buildPillPlans", () => {
         expect(pillTotal(p.highPills)).toBe(s.highDose);
       }
     }
+  });
+});
+
+describe("tablet availability", () => {
+  it("without 1 mg, only the fewest-pills plan is offered", () => {
+    const plans = buildPillPlans(buildWeeklySchedule(38), [5, 3, 2]); // 5 and 6 mg
+    expect(plans.map((p) => p.kind)).toEqual(["fewest"]);
+    expect(plans[0].highPills).toEqual({ 5: 0, 3: 2, 2: 0, 1: 0 });
+  });
+
+  it("without 1 mg, a single-dose week still gets a plan", () => {
+    expect(buildPillPlans(buildWeeklySchedule(35), [5, 3, 2]).map((p) => p.kind)).toEqual(["fewest"]);
+  });
+
+  it("every plan uses only ticked tablets and hits each dose", () => {
+    const sets = [[5, 3, 1], [5, 3, 2], [5, 3], [2], [1]] as const;
+    for (const set of sets) {
+      for (let weekly = 0; weekly <= 100; weekly++) {
+        const s = buildWeeklySchedule(weekly);
+        const plans = buildPillPlans(s, set);
+        expect(plans.length === 0).toBe(unmakeableDoses(s, set).length > 0);
+        for (const p of plans) {
+          expect(pillTotal(p.lowPills)).toBe(s.lowDose);
+          if (s.exceptionDays.length > 0) expect(pillTotal(p.highPills)).toBe(s.highDose);
+          for (const c of [p.lowPills, p.highPills])
+            for (const mg of [5, 3, 2, 1] as const) if (c[mg] > 0) expect(set).toContain(mg);
+        }
+      }
+    }
+  });
+
+  it("reports doses that can't be made", () => {
+    expect(unmakeableDoses(buildWeeklySchedule(9), [5, 3, 2])).toEqual([1]); // 1 and 2 mg days
+    expect(unmakeableDoses(buildWeeklySchedule(30), [5, 3])).toEqual([4]); // 4 and 5 mg days
+    expect(unmakeableDoses(buildWeeklySchedule(30), [5, 3, 2, 1])).toEqual([]);
   });
 });
 

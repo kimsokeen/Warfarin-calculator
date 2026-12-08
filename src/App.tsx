@@ -3,7 +3,6 @@ import { Check, ChevronLeft } from "lucide-react";
 import { calculateNewDose, DAYS, PILL_STRENGTHS } from "./logic/warfarinLogic";
 import InstallHelp from "./InstallHelp";
 import type {
-  InrRule,
   PillCombo,
   PillPlan,
   PillPlanKind,
@@ -11,15 +10,43 @@ import type {
   WeeklySchedule,
 } from "./logic/warfarinLogic";
 
-type Result = {
-  rule: InrRule;
-  newWeeklyDose: number;
-  schedule: WeeklySchedule;
-  plans: PillPlan[];
-};
+type Result = ReturnType<typeof calculateNewDose>;
 
-/** What the user typed, shown again on the result screen. */
-type Inputs = { weeklyDose: number; inr: number };
+/** What the user entered, shown again on the result screen. */
+type Inputs = { weeklyDose: number; inr: number; available: PillStrength[] };
+
+// ---------------------------------------------------------------------------
+// Tablets this hospital stocks, remembered on this phone
+// ---------------------------------------------------------------------------
+
+const AVAILABLE_KEY = "warfarin.availableTablets";
+
+function loadAvailable(): PillStrength[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(AVAILABLE_KEY) ?? "null");
+    if (Array.isArray(saved)) {
+      const list = PILL_STRENGTHS.filter((s) => saved.includes(s));
+      if (list.length > 0) return list;
+    }
+  } catch {
+    // Storage blocked or bad data: fall back to all strengths.
+  }
+  return [...PILL_STRENGTHS];
+}
+
+function saveAvailable(list: PillStrength[]) {
+  try {
+    localStorage.setItem(AVAILABLE_KEY, JSON.stringify(list));
+  } catch {
+    // Not remembered this time; the app still works.
+  }
+}
+
+/** [3, 5] -> "3 mg and 5 mg"; [2, 3, 5] -> "2 mg, 3 mg and 5 mg". */
+function strengthsText(list: readonly number[]): string {
+  const names = [...list].sort((a, b) => a - b).map((s) => `${s} mg`);
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 // ---------------------------------------------------------------------------
 // Tablets
@@ -154,8 +181,10 @@ function ResultScreen({
   inputs: Inputs;
   onBack: () => void;
 }) {
-  const { rule, newWeeklyDose, schedule, plans } = result;
-  const [selectedKind, setSelectedKind] = useState<PillPlanKind>(plans[0].kind);
+  const { rule, newWeeklyDose, schedule, plans, unmakeable } = result;
+  const allTablets = inputs.available.length === PILL_STRENGTHS.length;
+  // plans is empty when the dose can't be made; then only the warning is shown.
+  const [selectedKind, setSelectedKind] = useState<PillPlanKind>(plans[0]?.kind ?? "fewest");
   const selectedPlan = plans.find((p) => p.kind === selectedKind) ?? plans[0];
   const canChoose = plans.length > 1;
 
@@ -175,6 +204,7 @@ function ResultScreen({
         </button>
         <span className="meta num">
           {inputs.weeklyDose} mg/week · INR {inputs.inr}
+          {!allTablets && <> · {[...inputs.available].sort((a, b) => a - b).join(", ")} mg tablets</>}
         </span>
       </div>
 
@@ -199,6 +229,20 @@ function ResultScreen({
         </p>
       </section>
 
+      {unmakeable.length > 0 ? (
+        <section className="card status" data-tone="high" role="alert">
+          <div className="status-head">
+            <span className="status-dot" aria-hidden />
+            Can't make this dose with these tablets
+          </div>
+          <p className="status-note">
+            {unmakeable.length === 1 ? "A daily dose of " : "Daily doses of "}
+            {strengthsText(unmakeable)} can't be made from {strengthsText(inputs.available)} tablets.
+            Go back and tick another tablet strength.
+          </p>
+        </section>
+      ) : (
+      <>
       <section>
         <span className="label">{canChoose ? "Choose how to give the tablets" : "Tablets"}</span>
         <div className="plans" data-count={plans.length} role={canChoose ? "radiogroup" : undefined}>
@@ -223,6 +267,8 @@ function ResultScreen({
         </div>
         <Organiser plan={selectedPlan} schedule={schedule} />
       </section>
+      </>
+      )}
 
       <p className="disclaimer">Guidance only · confirm with the attending physician</p>
     </main>
@@ -239,6 +285,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [inputs, setInputs] = useState<Inputs | null>(null);
+  const [available, setAvailable] = useState<PillStrength[]>(loadAvailable);
   // Bumped on every calculation so the result screen (and its plan choice) starts fresh.
   const [calcId, setCalcId] = useState(0);
 
@@ -264,11 +311,20 @@ export default function App() {
       return;
     }
 
-    setResult(calculateNewDose(weekly, inrVal));
-    setInputs({ weeklyDose: weekly, inr: inrVal });
+    setResult(calculateNewDose(weekly, inrVal, available));
+    setInputs({ weeklyDose: weekly, inr: inrVal, available });
     setCalcId((n) => n + 1);
     window.history.pushState({ screen: "result" }, "");
     window.scrollTo(0, 0);
+  }
+
+  /** Tick or untick a strength. At least one must stay ticked. */
+  function toggleTablet(mg: PillStrength) {
+    const ticked = available.includes(mg);
+    if (ticked && available.length === 1) return;
+    const next = PILL_STRENGTHS.filter((s) => (s === mg ? !ticked : available.includes(s)));
+    setAvailable(next);
+    saveAvailable(next);
   }
 
   function handleClear() {
@@ -333,13 +389,31 @@ export default function App() {
       </form>
 
       <section className="card">
-        <span className="label">Tablets used</span>
-        <div className="legend">
-          {[...PILL_STRENGTHS].reverse().map((mg) => (
-            <div key={mg} className="legend-item">
-              <Tablet mg={mg} />
-            </div>
-          ))}
+        <div className="label-row">
+          <span className="label" id="tablets-label">Tablets available</span>
+          <span className="meta">Tap to tick</span>
+        </div>
+        <div className="legend" role="group" aria-labelledby="tablets-label">
+          {[...PILL_STRENGTHS].reverse().map((mg) => {
+            const ticked = available.includes(mg);
+            const last = ticked && available.length === 1;
+            return (
+              <button
+                key={mg}
+                type="button"
+                className="legend-item tablet-toggle"
+                aria-pressed={ticked}
+                aria-label={`${mg} mg tablet`}
+                title={last ? "At least one tablet strength is needed" : undefined}
+                onClick={() => toggleTablet(mg)}
+              >
+                <Tablet mg={mg} />
+                <span className="tablet-toggle-check" aria-hidden>
+                  {ticked && <Check size={12} strokeWidth={3} />}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
